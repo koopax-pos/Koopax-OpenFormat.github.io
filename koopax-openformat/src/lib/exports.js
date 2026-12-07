@@ -1,33 +1,31 @@
 /* ═══ Koopax OpenFormat — ייצוא ═══ */
 
-import * as XLSX from "xlsx";
 import { DT, PM } from "./constants";
 import { fa, fd } from "./formatters";
+import { downloadXlsx } from "./xlsxWriter";
 
-export function expXls(d) {
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.json_to_sheet([{
+export function xlsSheets(d) {
+  const sheets = [];
+  sheets.push({
+    name: "פרטי עסק",
+    rows: [{
       "שם עסק": d.ini?.biz, "ע.מ.": d.ini?.vat,
       "כתובת": `${d.ini?.addr || ""} ${d.ini?.city || ""}`,
       "תקופה": `${fd(d.per?.s)} - ${fd(d.per?.e)}`,
       "תוכנה": d.ini?.swName,
-    }]),
-    "פרטי עסק",
-  );
+    }],
+  });
   const dr = d.docs.map((x) => ({
     "סוג": DT[x.h.dt] || x.h.dt, "מספר": x.h.dn?.replace(/^0+/, "") || "",
     "תאריך": fd(x.h.dD || x.h.iD), "לקוח/ספק": x.h.cn,
     "לפני מע״מ": x.h.aD, "מע״מ": x.h.va, "סה״כ": x.h.to,
     "מבוטל": x.h.xx ? "כן" : "", "פריטים": x.ds.length,
   }));
-  const ws1 = XLSX.utils.json_to_sheet(dr);
-  ws1["!cols"] = [
-    { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 25 },
-    { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 6 }, { wch: 8 },
-  ];
-  XLSX.utils.book_append_sheet(wb, ws1, "מסמכים");
+  sheets.push({
+    name: "מסמכים",
+    rows: dr,
+    wch: [18, 12, 12, 25, 14, 14, 14, 6, 8],
+  });
   const ir = [];
   d.docs.forEach((x) =>
     x.ds.forEach((it) =>
@@ -38,7 +36,7 @@ export function expXls(d) {
       }),
     ),
   );
-  if (ir.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ir), "פריטים");
+  if (ir.length) sheets.push({ name: "פריטים", rows: ir });
   const pr2 = [];
   d.docs.forEach((x) =>
     x.ps.forEach((p) =>
@@ -48,23 +46,23 @@ export function expXls(d) {
       }),
     ),
   );
-  if (pr2.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pr2), "תשלומים");
+  if (pr2.length) sheets.push({ name: "תשלומים", rows: pr2 });
   if (d.accs.length)
-    XLSX.utils.book_append_sheet(
-      wb,
-      XLSX.utils.json_to_sheet(
-        d.accs.map((a) => ({
-          "מפתח": a.key, "שם": a.name, "פתיחה": a.ob,
-          "חובה": a.td, "זכות": a.tcr, "יתרה": a.ob + a.td - a.tcr,
-        })),
-      ),
-      "חשבונות",
-    );
-  XLSX.writeFile(wb, `openformat_${d.ini?.vat || "export"}.xlsx`);
+    sheets.push({
+      name: "חשבונות",
+      rows: d.accs.map((a) => ({
+        "מפתח": a.key, "שם": a.name, "פתיחה": a.ob,
+        "חובה": a.td, "זכות": a.tcr, "יתרה": a.ob + a.td - a.tcr,
+      })),
+    });
+  return sheets;
 }
 
-export function expItems(d) {
-  const wb = XLSX.utils.book_new();
+export function expXls(d) {
+  return downloadXlsx(xlsSheets(d), `openformat_${d.ini?.vat || "export"}.xlsx`);
+}
+
+export function itemsSheets(d) {
   const rows = d.items.map((it) => ({
     "שם פריט": it.name, "מק״ט / ברקוד": it.cat, "יחידה": it.unit,
     "מחיר אחרון (ללא מע״מ)": it.lastPrice,
@@ -73,19 +71,21 @@ export function expItems(d) {
       : it.lastPrice,
     "תאריך מכירה אחרון": fd(it.lastDate),
   }));
-  const ws = XLSX.utils.json_to_sheet(rows);
-  ws["!cols"] = [{ wch: 30 }, { wch: 20 }, { wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 16 }];
-  XLSX.utils.book_append_sheet(wb, ws, "קטלוג פריטים");
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.json_to_sheet([{
-      "שם עסק": d.ini?.biz, "ע.מ.": d.ini?.vat,
-      "תקופה": `${fd(d.per?.s)} - ${fd(d.per?.e)}`,
-      "סה״כ פריטים ייחודיים": d.items.length,
-    }]),
-    "פרטי עסק",
-  );
-  XLSX.writeFile(wb, `items_catalog_${d.ini?.vat || "export"}.xlsx`);
+  return [
+    { name: "קטלוג פריטים", rows, wch: [30, 20, 12, 20, 20, 16] },
+    {
+      name: "פרטי עסק",
+      rows: [{
+        "שם עסק": d.ini?.biz, "ע.מ.": d.ini?.vat,
+        "תקופה": `${fd(d.per?.s)} - ${fd(d.per?.e)}`,
+        "סה״כ פריטים ייחודיים": d.items.length,
+      }],
+    },
+  ];
+}
+
+export function expItems(d) {
+  return downloadXlsx(itemsSheets(d), `items_catalog_${d.ini?.vat || "export"}.xlsx`);
 }
 
 export function expDoc(d) {

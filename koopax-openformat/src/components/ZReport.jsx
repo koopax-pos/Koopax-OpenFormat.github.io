@@ -162,9 +162,8 @@ function computeZData(filtered, allDocs, ini) {
   };
 }
 
-async function exportZToExcel(zData, filtered, ini, periodType, periodLabel) {
-  const XLSX = await import("xlsx");
-  const wb = XLSX.utils.book_new();
+function zReportSheets(zData, filtered, ini, periodType, periodLabel, now = new Date()) {
+  const sheets = [];
 
   const bizRows = [
     { "": "שם העסק", "ערך": ini?.biz || "—" },
@@ -176,13 +175,11 @@ async function exportZToExcel(zData, filtered, ini, periodType, periodLabel) {
     { "": "תקופה", "ערך": periodLabel },
     {
       "": "תאריך הפקה",
-      "ערך": new Date().toLocaleString("he-IL"),
+      "ערך": now.toLocaleString("he-IL"),
     },
     { "": "מספר מסמכים", "ערך": filtered.length },
   ];
-  const wsBiz = XLSX.utils.json_to_sheet(bizRows);
-  wsBiz["!cols"] = [{ wch: 20 }, { wch: 35 }];
-  XLSX.utils.book_append_sheet(wb, wsBiz, "פרטי דוח");
+  sheets.push({ name: "פרטי דוח", rows: bizRows, wch: [20, 35] });
 
   const recRows = [];
   PAY_ORDER.forEach((pm) => {
@@ -203,9 +200,7 @@ async function exportZToExcel(zData, filtered, ini, periodType, periodLabel) {
     "כמות": zData.totalCount,
     "סכום": zData.totalAmount,
   });
-  const wsRec = XLSX.utils.json_to_sheet(recRows);
-  wsRec["!cols"] = [{ wch: 28 }, { wch: 10 }, { wch: 16 }];
-  XLSX.utils.book_append_sheet(wb, wsRec, "תקבולים");
+  sheets.push({ name: "תקבולים", rows: recRows, wch: [28, 10, 16] });
 
   const onAccRows = [
     {
@@ -224,9 +219,7 @@ async function exportZToExcel(zData, filtered, ini, periodType, periodLabel) {
       "סכום": zData.onAccount.deliveryNotes.amount + zData.onAccount.onAccountInvoices.amount,
     },
   ];
-  const wsOnAcc = XLSX.utils.json_to_sheet(onAccRows);
-  wsOnAcc["!cols"] = [{ wch: 28 }, { wch: 10 }, { wch: 16 }];
-  XLSX.utils.book_append_sheet(wb, wsOnAcc, "הקפות");
+  sheets.push({ name: "הקפות", rows: onAccRows, wch: [28, 10, 16] });
 
   const salesRows = [
     { "פירוט": "תקבולים החייבים במע״מ (ללא מע״מ)", "סכום": zData.beforeVat },
@@ -234,17 +227,13 @@ async function exportZToExcel(zData, filtered, ini, periodType, periodLabel) {
     { "פירוט": "תקבולים הפטורים ממע״מ", "סכום": zData.vatExempt },
     { "פירוט": "סה״כ מכירות", "סכום": zData.salesTotal },
   ];
-  const wsSales = XLSX.utils.json_to_sheet(salesRows);
-  wsSales["!cols"] = [{ wch: 36 }, { wch: 16 }];
-  XLSX.utils.book_append_sheet(wb, wsSales, "מכירות");
+  sheets.push({ name: "מכירות", rows: salesRows, wch: [36, 16] });
 
   const sumRows = [
     { "פירוט": "מספר עסקאות", "סכום / כמות": zData.transactionCount },
     { "פירוט": "מצטבר כללי", "סכום / כמות": zData.cumulative },
   ];
-  const wsSum = XLSX.utils.json_to_sheet(sumRows);
-  wsSum["!cols"] = [{ wch: 20 }, { wch: 18 }];
-  XLSX.utils.book_append_sheet(wb, wsSum, "כללי וסיכום");
+  sheets.push({ name: "כללי וסיכום", rows: sumRows, wch: [20, 18] });
 
   if (zData.deptList.length > 0) {
     const deptRows = zData.deptList.map((dep) => ({
@@ -257,13 +246,17 @@ async function exportZToExcel(zData, filtered, ini, periodType, periodLabel) {
       "כמות מכירות": Math.round(zData.deptList.reduce((s, d) => s + d.qty, 0) * 10) / 10,
       "סה״כ": zData.deptList.reduce((s, d) => s + d.total, 0),
     });
-    const wsDept = XLSX.utils.json_to_sheet(deptRows);
-    wsDept["!cols"] = [{ wch: 25 }, { wch: 14 }, { wch: 16 }];
-    XLSX.utils.book_append_sheet(wb, wsDept, "מחלקות");
+    sheets.push({ name: "מחלקות", rows: deptRows, wch: [25, 14, 16] });
   }
 
+  return sheets;
+}
+
+async function exportZToExcel(zData, filtered, ini, periodType, periodLabel) {
+  const sheets = zReportSheets(zData, filtered, ini, periodType, periodLabel);
+  const { downloadXlsx } = await import("../lib/xlsxWriter");
   const safePeriod = periodLabel.replace(/\//g, "-");
-  XLSX.writeFile(wb, `z_report_${safePeriod}_${ini?.vat || "export"}.xlsx`);
+  await downloadXlsx(sheets, `z_report_${safePeriod}_${ini?.vat || "export"}.xlsx`);
 }
 
 const S = {
