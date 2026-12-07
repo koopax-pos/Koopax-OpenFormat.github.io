@@ -23,5 +23,9 @@ advisory (it already reports errors on `main`).
 - A weekly scheduled Claude task sweeps every Koopax repo by these same rules. Do not add a GitHub Actions
   schedule for it — Actions minutes are for releases only.
 - Majors are done one at a time, each proven by build + tests.
-- Known and accepted: `xlsx` 0.18.5 (no fix on npm; the site only writes .xlsx, the advisories are in
-  parsing).
+- Excel export uses `exceljs` (replaced `xlsx`/SheetJS in 2026-12: high advisories, no fix on npm), through
+  `koopax-openformat/src/lib/xlsxWriter.js` only. It mirrors SheetJS `json_to_sheet` (header = keys in order
+  of first appearance, `wch` widths via SheetJS's conversion); keep exports going through it. It is imported
+  lazily and Vite resolves the package's `browser` build (`dist/exceljs.min.js`), loaded only on export.
+- Known and accepted: moderate advisories in `exceljs`'s own dependencies (`uuid`, `glob` via `archiver`);
+  no fixed `exceljs` release, `npm audit fix --force` would downgrade it to 3.x. Not high, so not blocking.
